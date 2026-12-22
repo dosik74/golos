@@ -1,0 +1,10 @@
+*.py
+*.cmd
+requirements.txt
+node_modules
+dist
+*.onnx
+vosk-model-*
+sherpa-onnx-*
+*.wav
+*.db*

@@ -214,3 +214,6 @@ dialog{color:#121212;color-scheme:light}.player{color-scheme:dark}
 #checks button:hover{background:#171717;color:white}
 #body:read-only{color:#666}
 @media(max-width:560px){#reviewBox{font-size:13px}#reviewBox .row{flex-wrap:wrap}#divide span{display:inline}}
+.browserInfo{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#555;font-size:14px;margin-top:12px}
+#prepare{font-size:14px;border:1px solid #ddd;background:white;flex-shrink:0}
+@media(max-width:600px){.browserInfo,#prepare{font-size:13px}}

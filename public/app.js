@@ -7,14 +7,16 @@ const key=d=>[String(d.getFullYear()).padStart(4,'0'),pad(d.getMonth()+1),pad(d.
 const date=d=>new Date(d+'T12:00').toLocaleDateString('ru',{year:'numeric',month:'long',day:'numeric'}).replace(' г.','')
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 let records=[],selected=key(new Date()),page='studio',draft='',session=null,volume=0,toastTimer
-const local=location.hostname==='127.0.0.1'
+const browserStudio=window.offlineStudio
+const local=!browserStudio&&location.hostname==='127.0.0.1'
 $('mobile').hidden=!local
 function notify(msg){
  const el=$('notice');($('modal').open?$('modal'):document.body).append(el)
  el.textContent=msg;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,2800)
 }
-window.onunhandledrejection=e=>{console.error(e.reason);notify('Ошибка. Проверьте соединение с компьютером.')}
+window.onunhandledrejection=e=>{console.error(e.reason);notify(browserStudio?'Проверьте доступ к хранилищу браузера.':'Ошибка. Проверьте соединение с компьютером.')}
 async function api(url,method='GET',data){
+ if(browserStudio)return browserStudio.api(url,method,data)
  const res=await fetch(url,{method,body:JSON.stringify(data)})
  if(!res.ok)throw Error(res.status)
  if(res.headers.get('Content-Type')?.includes('json'))return res.json()
@@ -72,6 +74,7 @@ $('settings').onclick=async()=>{
  $('speakers').checked=localStorage.speakers!=='off'
  $('refine').checked=localStorage.refine!=='off'
  $('apply').onclick=()=>{localStorage.refine=$('refine').checked?'on':'off';localStorage.speakers=$('speakers').checked?'on':'off';localStorage.device=$('device').value;localStorage.noise=$('noise').checked?'on':'off';$('modal').close()}
+ if(browserStudio)browserStudio.settings()
  const devices=await navigator.mediaDevices?.enumerateDevices()
  for(const d of devices||[])if(d.kind==='audioinput'&&d.deviceId&&$('device'))$('device').add(new Option(d.label||'Микрофон '+$('device').length,d.deviceId,false,d.deviceId===localStorage.device))
 }
@@ -115,9 +118,11 @@ function rows(items,target,day){
  $(target).querySelectorAll('button').forEach(b=>b.onclick=()=>detail(items.find(x=>x.id===b.dataset.id)))
  icons()
 }
-function detail(s){
+async function detail(s){
  const url='/sessions/'+s.id
- sessionPanel(s,url)
+ const audioUrl=browserStudio?await browserStudio.media(s):url
+ sessionPanel(s,audioUrl,url)
+ if(browserStudio)$('modal').addEventListener('close',()=>URL.revokeObjectURL(audioUrl),{once:true})
  $('rename').value=s.title;$('body').value=s.body;$('sound').download=s.title+'.wav'
  $('cp').onclick=()=>copyText($('body').value);$('txt').onclick=()=>download($('body').value,$('rename').value)
  $('apply').onclick=async()=>{
@@ -230,9 +235,9 @@ $('start').onclick=async()=>{
  s.stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:localStorage.device||undefined,channelCount:1,echoCancellation:true,noiseSuppression:localStorage.noise==='on',autoGainControl:true}})
  s.stream.getAudioTracks()[0].onended=()=>{if(session===s)finish()}
  await s.ctx.audioWorklet.addModule('/assets/pcm.js')
- const ws=s.ws=new WebSocket((local?'ws://':'wss://')+location.host+'/record')
+ const ws=s.ws=browserStudio?browserStudio.recorder():new WebSocket((local?'ws://':'wss://')+location.host+'/record')
  ws.onopen=()=>ws.send(JSON.stringify({rate:s.ctx.sampleRate,title:draft,refine:localStorage.refine!=='off',speakers:localStorage.speakers!=='off'}))
- ws.onclose=()=>end(s,'Соединение прервано. Проверьте сохранённую часть в сессиях.')
+ ws.onclose=()=>end(s,browserStudio?'Запись прервана. Проверьте свободное место и архив.':'Соединение прервано. Проверьте сохранённую часть в сессиях.')
  ws.onmessage=async e=>{
  if(session!==s)return
  const m=JSON.parse(e.data)
@@ -301,3 +306,51 @@ function today(){$('today').textContent=date(key(new Date()))}
 today();setInterval(today,60000);icons();transcript();draw()
 if(location.hash==='#calendar')show('dates')
 if(location.hash==='#sessions')show('library')
+
+// Import the mono PCM WAV produced by the phone without playing it through a microphone.
+if(local){
+ $('importAudio').hidden=false
+ $('importAudio').onclick=()=>$('wavFile').click()
+ $('wavFile').onchange=async e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(!file)return
+  const button=$('importAudio'),original=button.innerHTML
+  button.disabled=true
+  let ws
+  try{
+   const head=new DataView(await file.slice(0,44).arrayBuffer())
+   const rate=head.getUint32(24,true)
+   if(head.getUint32(0)!==0x52494646||head.getUint32(8)!==0x57415645||
+      head.getUint32(36)!==0x64617461||head.getUint16(20,true)!==1||
+      head.getUint16(22,true)!==1||head.getUint16(34,true)!==16||
+      rate<8000||rate>96000||file.size<=44||file.size%2!==0)throw Error()
+   ws=new WebSocket('ws://'+location.host+'/record')
+   const id=await new Promise((resolve,reject)=>{
+    ws.onopen=()=>ws.send(JSON.stringify({rate,title:file.name.slice(0,-4),refine:true,speakers:localStorage.speakers!=='off'}))
+    ws.onclose=reject
+    ws.onmessage=async event=>{
+     const data=JSON.parse(event.data)
+     if(data.done)return resolve(data.done)
+     if(!data.ready)return
+     try{
+      for(let start=44;start<file.size;start+=32768){
+       while(ws.readyState===1&&ws.bufferedAmount>524288)await new Promise(r=>setTimeout(r,50))
+       if(ws.readyState!==1)throw Error()
+       ws.send(await file.slice(start,start+32768).arrayBuffer())
+       button.textContent=Math.floor(start/file.size*100)+'%'
+      }
+      button.textContent='Обработка…'
+      ws.send('stop')
+     }catch(err){reject(err)}
+    }
+   })
+   records=await api('/sessions')
+   const found=records.find(x=>x.id===id)
+   if(page==='library')render()
+   if(found&&!$('modal').open&&!session)detail(found)
+   else notify('Запись в архиве')
+  }catch{notify('Не удалось импортировать WAV. Выберите файл из «Голоса».')}
+  finally{ws?.close();button.innerHTML=original;button.disabled=false}
+ }
+}

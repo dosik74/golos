@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "dejavu-fonts-ttf": "^2.37.3",
     "docx": "^9.19.0",
     "esbuild": "^0.28.2",

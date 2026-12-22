@@ -19,7 +19,7 @@
 <div id="live" data-empty="Здесь появится текст во время записи…"></div>
 <div class="row foot"><span><i data-lucide="languages"></i>Русский</span><span id="count">0 слов</span></div></div>
 </section>
-<section id="library" hidden><div class="row heading"><h1>Сессии</h1><button class="black new"><i data-lucide="mic"></i>К записи</button></div>
+<section id="library" hidden><div class="row heading"><h1>Сессии</h1><div class="tools"><button id="importAudio" hidden title="Импортировать WAV из Голоса"><i data-lucide="upload"></i>WAV</button><input type="file" id="wavFile" accept=".wav,audio/wav" hidden><button class="black new"><i data-lucide="mic"></i>К записи</button></div></div>
 <div class="searchbar">
 <label class="query"><i data-lucide="search"></i><input type="search" id="search" aria-label="Поиск сессий" placeholder="Поиск по названию"></label>
 <select id="scope" aria-label="Где искать"><option value="title">В названии</option><option value="body">В тексте</option><option value="all">Везде</option></select>

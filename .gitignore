@@ -20,3 +20,5 @@ transcripts/
 vosk-model-*/
 sherpa-onnx-*/
 *.onnx
+dist/
+.vercel/

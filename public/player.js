@@ -50,7 +50,7 @@ function setupPlayer(s,url){
  meter.querySelector('.bars').innerHTML=peaks.map(n=>'<i style="height:'+Math.max(6,96*Math.sqrt(n/max))+'%"></i>').join('')
  }).catch(()=>{})
 }
-function sessionPanel(s,url){
+function sessionPanel(s,url,apiUrl=url){
  const stamp=date(s.stamp.slice(0,10))+' в '+s.stamp.slice(11,16)
  const btn=(id,symbol,label,text='')=>'<button id="'+id+'" title="'+label+'">'+icon(symbol)+text+'</button>'
  modal(stamp,`
@@ -90,7 +90,7 @@ function sessionPanel(s,url){
   finally{button.disabled=false}
  }
  }
- setupReview(s,url)
+ setupReview(s,apiUrl)
  setupPlayer(s,url)
 }
 
@@ -151,11 +151,16 @@ function setupReview(s,url){
    if(!alive())return
    if(result.state==='pending'){
     busy(true)
-    status.textContent='Звук сохранён. Whisper уточняет черновик…'
+    status.textContent=browserStudio?'Звук сохранён на устройстве. Whisper обрабатывает запись…':'Звук сохранён. Whisper уточняет черновик…'
     setTimeout(refresh,1500)
     return
    }
    busy(false)
+   if(result.state==='browser'){
+    editor.value=result.text
+    status.textContent=result.failed?'Звук сохранён. Распознавание прервалось. Нажмите «Уточнить».':result.text?'Whisper на устройстве · Сверьте условия со звуком.':'Звук сохранён. Нажмите «Уточнить» для распознавания.'
+    return
+   }
    if(result.state==='ready')present(result,false)
    else status.textContent=result.state==='failed'?'Уточнение не удалось. Сохранён черновик.':'Исходная расшифровка · Можно уточнить через Whisper.'
   }catch{
@@ -165,7 +170,7 @@ function setupReview(s,url){
  }
  divide.onclick=async()=>{
   busy(true)
-  status.textContent='Whisper распознаёт запись на компьютере…'
+  status.textContent='Whisper распознаёт запись…'
   try{
    const result=await api(url+'/refine?speakers='+(localStorage.speakers==='off'?'off':'on'),'POST')
    if(alive())present(result,true)
