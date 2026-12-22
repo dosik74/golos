@@ -67,10 +67,11 @@ $('mobile').onclick=async()=>{
  }
 }
 $('settings').onclick=async()=>{
- modal('Настройки записи','<label>Микрофон<select id="device"><option value="">Системный микрофон</option></select></label><label><input type="checkbox" style="width:auto" id="noise"> Подавление шума</label><label><input type="checkbox" style="width:auto" id="speakers"> Различать двух собеседников</label><div>Распознавание русской речи выполняется на компьютере. Звук сохраняется в WAV. Перед записью получите согласие собеседника.</div><button class="black" id="apply">Сохранить</button>')
+ modal('Настройки записи','<label>Микрофон<select id="device"><option value="">Системный микрофон</option></select></label><label><input type="checkbox" style="width:auto" id="noise"> Подавление шума</label><label><input type="checkbox" style="width:auto" id="speakers"> Различать двух собеседников</label><label><input type="checkbox" style="width:auto" id="refine"> Уточнять текст через Whisper после записи</label><div>Распознавание русской речи выполняется на компьютере. Звук сохраняется в WAV. Перед записью получите согласие собеседника.</div><button class="black" id="apply">Сохранить</button>')
  $('noise').checked=localStorage.noise==='on'
  $('speakers').checked=localStorage.speakers!=='off'
- $('apply').onclick=()=>{localStorage.speakers=$('speakers').checked?'on':'off';localStorage.device=$('device').value;localStorage.noise=$('noise').checked?'on':'off';$('modal').close()}
+ $('refine').checked=localStorage.refine!=='off'
+ $('apply').onclick=()=>{localStorage.refine=$('refine').checked?'on':'off';localStorage.speakers=$('speakers').checked?'on':'off';localStorage.device=$('device').value;localStorage.noise=$('noise').checked?'on':'off';$('modal').close()}
  const devices=await navigator.mediaDevices?.enumerateDevices()
  for(const d of devices||[])if(d.kind==='audioinput'&&d.deviceId&&$('device'))$('device').add(new Option(d.label||'Микрофон '+$('device').length,d.deviceId,false,d.deviceId===localStorage.device))
 }
@@ -190,7 +191,7 @@ function ui(state){
  $('start').innerHTML=run||paused?icon('square')+'Завершить':icon('mic')+'Начать запись'
  $('pause').hidden=!run&&!paused
  $('pause').innerHTML=paused?icon('play')+'Продолжить':icon('pause')+'Пауза'
- $('status').textContent={run:'Идёт запись',pause:'На паузе',wait:'Подключение микрофона…',finish:'Сохранение…',idle:'Готово к записи'}[state]
+ $('status').textContent={run:'Идёт запись · черновик',pause:'На паузе',wait:'Подключение микрофона…',finish:'Сохранение…',idle:'Готово к записи'}[state]
  $('status').parentElement.classList.toggle('recording',run)
  $('name').disabled=$('settings').disabled=!!session
  document.querySelector('[data-page=studio]').innerHTML=icon('mic')+(run||paused?$('time').textContent:'Запись')
@@ -230,7 +231,7 @@ $('start').onclick=async()=>{
  s.stream.getAudioTracks()[0].onended=()=>{if(session===s)finish()}
  await s.ctx.audioWorklet.addModule('/assets/pcm.js')
  const ws=s.ws=new WebSocket((local?'ws://':'wss://')+location.host+'/record')
- ws.onopen=()=>ws.send(JSON.stringify({rate:s.ctx.sampleRate,title:draft,speakers:localStorage.speakers!=='off'}))
+ ws.onopen=()=>ws.send(JSON.stringify({rate:s.ctx.sampleRate,title:draft,refine:localStorage.refine!=='off',speakers:localStorage.speakers!=='off'}))
  ws.onclose=()=>end(s,'Соединение прервано. Проверьте сохранённую часть в сессиях.')
  ws.onmessage=async e=>{
  if(session!==s)return

@@ -15,6 +15,8 @@ runner=None
 vosk.SetLogLevel(-1)
 model=vosk.Model('vosk-model-small-ru-0.22')
 from speakers import Speakers
+import review
+review.init(db)
 
 @web.middleware
 async def protect(r,handler):
@@ -82,7 +84,11 @@ async def item(r):
     path=root/(uid+'.wav')
     if r.method=='GET': return web.FileResponse(path)
     if r.method=='DELETE':
+        if uid in review.jobs:
+            review.jobs[uid].cancel()
+            await asyncio.gather(review.jobs[uid], return_exceptions=True)
         path.unlink(missing_ok=True)
+        db.execute('DELETE FROM reviews WHERE id=?',(uid,))
         db.execute('DELETE FROM sessions WHERE id=?',(uid,))
     else:
         obj=await r.json()
@@ -136,18 +142,23 @@ class Transcript:
         self.resolve(self.rec.FinalResult(),True)
         return self.text
 
-def analyze_file(path):
-    t=Transcript(True)
-    with wave.open(str(path),'rb') as audio:
-        while data:=audio.readframes(16000):
-            t.accept(data,audio.getframerate())
-    return t.finish()
-
-async def analyze(r):
+async def review_state(r):
     uid=r.match_info['id']
     if uid in active or not db.execute('SELECT 1 FROM sessions WHERE id=?',(uid,)).fetchone():
         raise web.HTTPNotFound()
-    return web.json_response(await asyncio.to_thread(analyze_file,root/(uid+'.wav')))
+    return web.json_response(review.status(db,uid))
+
+
+async def analyze(r):
+    uid=r.match_info['id']
+    if uid in active or uid in review.jobs or not db.execute('SELECT 1 FROM sessions WHERE id=?',(uid,)).fetchone():
+        raise web.HTTPConflict()
+    try:
+        text,checks=await review.run(root/(uid+'.wav'),r.query.get('speakers')!='off')
+    except (ValueError,RuntimeError):
+        raise web.HTTPServiceUnavailable()
+    return web.json_response(dict(refined=text,checks=checks))
+
 
 async def record(r):
     ws=web.WebSocketResponse(max_msg_size=65536,heartbeat=25)
@@ -190,6 +201,8 @@ async def record(r):
                 active.discard(uid)
                 db.execute('DELETE FROM sessions WHERE id=?',(uid,))
     if not count: path.unlink(missing_ok=True)
+    elif info.get('refine',True):
+        review.schedule(db,uid,path,transcript.tracker)
     if not ws.closed: await ws.send_json(dict(done=uid if count else ''))
     return ws
 
@@ -201,7 +214,8 @@ def make_app():
     app.router.add_get('/pair/qr',qr)
     app.router.add_get('/sessions',archive)
     app.router.add_route('*','/sessions/{id}',item)
-    app.router.add_post('/sessions/{id}/speakers',analyze)
+    app.router.add_get('/sessions/{id}/review',review_state)
+    app.router.add_post('/sessions/{id}/refine',analyze)
     app.router.add_get('/record',record)
     app.router.add_static('/assets','public')
     return app

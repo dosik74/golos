@@ -47,7 +47,38 @@ def install(target, url, digest):
             raise FileNotFoundError(target)
 
 
+WHISPER_URL = ('https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/'
+               'resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/')
+WHISPER = {
+    'config.json': 'b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e',
+    'model.bin': 'e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da',
+    'preprocessor_config.json': '7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711',
+    'tokenizer.json': '297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd',
+    'vocabulary.json': 'c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1',
+}
+
+
+def install_whisper():
+    folder = Path.home() / 'GolosStudio' / 'whisper-turbo'
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, digest in WHISPER.items():
+        target = folder / name
+        if target.exists():
+            with target.open('rb') as f:
+                if hashlib.file_digest(f, 'sha256').hexdigest() == digest:
+                    continue
+        print('Downloading Whisper', name)
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            source = Path(temp) / name
+            urllib.request.urlretrieve(WHISPER_URL + name, source)
+            with source.open('rb') as f:
+                if hashlib.file_digest(f, 'sha256').hexdigest() != digest:
+                    raise ValueError(f'Invalid checksum for {name}')
+            source.replace(target)
+
+
 if __name__ == "__main__":
     for model in MODELS:
         install(*model)
+    install_whisper()
     print("Models ready")

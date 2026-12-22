@@ -67,7 +67,8 @@ function sessionPanel(s,url){
  ${btn('mute','volume-2','Выключить звук')}
  <input id="level" aria-label="Громкость" type="range" min="0" max="1" step=".01" value="1">
  </div></div>
- <div class="row transcriptHead"><h2>Расшифровка</h2><button id="divide" title="Заново распознать запись и разделить реплики двух собеседников">${icon('users')}<span>Разделить голоса</span></button>${btn('cp','copy','Скопировать текст','Копировать')}</div>
+ <div class="row transcriptHead"><h2>Расшифровка</h2><button id="divide" title="Распознать ещё раз через Whisper">${icon('audio-lines')}<span>Уточнить</span></button>${btn('cp','copy','Скопировать текст','Копировать')}</div>
+ <div id="reviewBox"><div class="row"><span id="reviewStatus" role="status"></span><button id="compare" hidden></button></div><div id="checks" hidden></div></div>
  <textarea id="body" spellcheck="false" aria-label="Расшифровка" placeholder="Речь не распознана"></textarea>
  <div class="actions"><div class="formats">
  <a title="Скачать звук" id="sound" href="${url}">${icon('file-audio')}WAV</a>
@@ -89,31 +90,89 @@ function sessionPanel(s,url){
   finally{button.disabled=false}
  }
  }
- const divide=$('divide'),editor=$('body')
- let original=null
- divide.onclick=async()=>{
-  if(original!==null){
-   editor.value=original;original=null
-   divide.innerHTML=icon('users')+'<span>Разделить голоса</span>'
-   divide.title='Разделить голоса';icons();return
-  }
-  if(editor.value&&!confirm('Повторно распознать звук? Текущий текст можно вернуть до сохранения.'))return
-  divide.disabled=true;editor.readOnly=true
-  const save=$('apply')
-  save.disabled=true
-  divide.querySelector('span').textContent='Обработка…'
-  try{
-   const text=await api(url+'/speakers','POST')
-   if(!divide.isConnected)return
-   if(!text)return notify('Не удалось распознать речь')
-   original=editor.value;editor.value=text
-   divide.innerHTML=icon('undo-2')+'<span>Вернуть текст</span>'
-   divide.title='Вернуть прежний текст';icons()
-  }catch{notify('Не удалось разделить голоса')}
-  finally{
-   if(original===null)divide.querySelector('span').textContent='Разделить голоса'
-   editor.readOnly=false;save.disabled=false;divide.disabled=false
+ setupReview(s,url)
+ setupPlayer(s,url)
+}
+
+function setupReview(s,url){
+ const divide=$('divide'),editor=$('body'),status=$('reviewStatus'),checks=$('checks'),compare=$('compare'),save=$('apply')
+ const audio=$('audio')
+ const alive=()=>editor.isConnected
+ let edited=false
+ editor.oninput=()=>{edited=true}
+ function busy(value){
+  divide.disabled=value
+  compare.disabled=value
+  save.disabled=value
+  editor.readOnly=value
+ }
+ function renderChecks(items){
+  checks.replaceChildren()
+  checks.hidden=!items.length
+  if(!items.length)return
+  const label=document.createElement('strong')
+  label.textContent='Прослушать'
+  checks.append(label)
+  for(const item of items){
+   const button=document.createElement('button')
+   button.textContent=clock(item.time)+'  '+item.label
+   button.title='Прослушать в контексте'
+   button.onclick=async()=>{
+    audio.currentTime=Math.max(0,item.time-1.5)
+    try{await audio.play()}catch{notify('Нажмите кнопку воспроизведения')}
+   }
+   checks.append(button)
   }
  }
- setupPlayer(s,url)
+ function present(result,manual){
+  const before=editor.value
+  const use=manual||(!edited&&[result.draft,result.refined].includes(before))
+  let current=use?'whisper':'saved'
+  const versions={whisper:result.refined,saved:manual||!use?before:result.draft}
+  const oldName=manual||!use?'Исходный текст':'Черновик'
+  function display(){
+   editor.value=versions[current]
+   status.textContent=current==='whisper'?'Whisper · Сверьте имена, суммы, сроки и отрицания со звуком.':oldName
+   compare.textContent=current==='whisper'?oldName:'Текст Whisper'
+  }
+  compare.hidden=versions.saved===versions.whisper
+  compare.onclick=()=>{
+   versions[current]=editor.value
+   current=current==='whisper'?'saved':'whisper'
+   display()
+  }
+  display()
+  renderChecks(result.checks)
+ }
+ async function refresh(){
+  if(!alive())return
+  try{
+   const result=await api(url+'/review')
+   if(!alive())return
+   if(result.state==='pending'){
+    busy(true)
+    status.textContent='Звук сохранён. Whisper уточняет черновик…'
+    setTimeout(refresh,1500)
+    return
+   }
+   busy(false)
+   if(result.state==='ready')present(result,false)
+   else status.textContent=result.state==='failed'?'Уточнение не удалось. Сохранён черновик.':'Исходная расшифровка · Можно уточнить через Whisper.'
+  }catch{
+   busy(false)
+   status.textContent='Не удалось проверить статус расшифровки.'
+  }
+ }
+ divide.onclick=async()=>{
+  busy(true)
+  status.textContent='Whisper распознаёт запись на компьютере…'
+  try{
+   const result=await api(url+'/refine?speakers='+(localStorage.speakers==='off'?'off':'on'),'POST')
+   if(alive())present(result,true)
+  }catch{status.textContent='Не удалось уточнить текст. Предыдущая версия сохранена.'}
+  finally{busy(false)}
+ }
+ busy(true)
+ status.textContent='Проверка расшифровки…'
+ refresh()
 }
