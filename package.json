@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "dejavu-fonts-ttf": "^2.37.3",
+    "docx": "^9.19.0",
+    "esbuild": "^0.28.2",
+    "jspdf": "^4.2.1",
+    "lucide": "^1.95.0"
+  },
+  "scripts": {
+    "build": "esbuild export.js --bundle --format=esm --minify --legal-comments=linked --outfile=public/export.bundle.js"
+  }
+}

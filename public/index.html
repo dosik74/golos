@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Голос — Диктофон</title>
+<link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/lucide.min.js"></script><script defer src="/assets/player.js"></script><script defer src="/assets/views.js"></script><script defer src="/assets/app.js"></script></head>
+<body>
+<header><div class="top"><strong><svg width="36" height="34" viewBox="0 0 36 34" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="4"><path d="M3 14v6M10 8v18M17 3v28M24 10v14M31 13v8"/></svg>Голос</strong>
+<nav><button data-page="studio" class="on"><i data-lucide="mic"></i>Запись</button><button data-page="library"><i data-lucide="layers"></i>Сессии</button><button data-page="dates"><i data-lucide="calendar-days"></i>Календарь</button></nav>
+<div class="tools"><button id="mobile" title="Подключить телефон"><i data-lucide="smartphone"></i></button><button id="settings" title="Настройки"><i data-lucide="settings"></i></button></div></div></header>
+<main>
+<section id="studio">
+<div class="row heading"><button id="name" title="Переименовать сессию"><h1 id="titleText">Новая сессия</h1><i data-lucide="pencil"></i></button><span class="date"><i data-lucide="calendar"></i><span id="today"></span></span></div>
+<div class="deck">
+<div class="indicator"><b></b><span id="status">Готово к записи</span></div>
+<div id="time">00:00:00</div>
+<canvas id="wave"></canvas>
+<div class="buttons"><button id="pause" hidden><i data-lucide="pause"></i>Пауза</button><button id="start"><i data-lucide="mic"></i>Начать запись</button></div>
+</div>
+<p id="error" role="alert"></p>
+<div class="paper"><div class="row"><h2><i data-lucide="text-align-start"></i>Расшифровка</h2><div class="tools"><button id="copy" title="Скопировать текст"><i data-lucide="copy"></i></button><button id="download" title="Скачать текст"><i data-lucide="download"></i></button></div></div>
+<div id="live" data-empty="Здесь появится текст во время записи…"></div>
+<div class="row foot"><span><i data-lucide="languages"></i>Русский</span><span id="count">0 слов</span></div></div>
+</section>
+<section id="library" hidden><div class="row heading"><h1>Сессии</h1><button class="black new"><i data-lucide="mic"></i>К записи</button></div>
+<div class="searchbar">
+<label class="query"><i data-lucide="search"></i><input type="search" id="search" aria-label="Поиск сессий" placeholder="Поиск по названию"></label>
+<select id="scope" aria-label="Где искать"><option value="title">В названии</option><option value="body">В тексте</option><option value="all">Везде</option></select>
+<button id="filtersToggle" aria-controls="filters" aria-expanded="false"><i data-lucide="sliders-horizontal"></i>Фильтры<b id="filterCount" hidden></b></button>
+</div>
+<div id="filters" hidden>
+<label>С даты<input id="fromDate" type="date"></label>
+<label>По дату<input id="toDate" type="date"></label>
+<label>Длительность<select id="duration"><option value="">Любая</option><option value="short">До 5 минут</option><option value="medium">От 5 до 30 минут</option><option value="long">От 30 минут</option></select></label>
+<label>Расшифровка<select id="kind"><option value="">Все сессии</option><option value="with">С текстом</option><option value="two">Два собеседника</option><option value="without">Без текста</option></select></label>
+</div>
+<div class="resultsBar"><span id="results" role="status"></span><button id="clearFilters" hidden><i data-lucide="x"></i>Сбросить</button><select id="order" aria-label="Сортировка"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="az">По названию</option><option value="long">Сначала длинные</option><option value="short">Сначала короткие</option></select></div>
+<div id="list"></div></section>
+<section id="dates" hidden><div class="row heading"><h1>Календарь</h1><button class="black new"><i data-lucide="mic"></i>К записи</button></div>
+<div class="columns">
+<div class="paper cal">
+<div class="calbar">
+<label class="picker"><select id="month" aria-label="Месяц"></select><i data-lucide="chevron-down"></i></label>
+<input id="year" aria-label="Год" title="Введите год" type="text" inputmode="numeric" maxlength="4">
+<button id="now" title="Перейти к сегодняшней дате"><i data-lucide="calendar-check"></i>Сегодня</button>
+<button id="prev" title="Предыдущий месяц"><i data-lucide="chevron-left"></i></button>
+<button id="next" title="Следующий месяц"><i data-lucide="chevron-right"></i></button>
+</div>
+<div id="grid"></div></div>
+<div id="day" aria-live="polite"></div></div></section>
+</main>
+<dialog id="modal"><div class="row"><h2 id="caption"></h2><button id="close" title="Закрыть"><i data-lucide="x"></i></button></div><div id="content"></div></dialog>
+<div id="notice" hidden role="status"></div>
+</body></html>
